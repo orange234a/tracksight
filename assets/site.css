@@ -120,7 +120,7 @@ footer { margin-top: clamp(3rem, 7vw, 5rem); border-top: 1px solid var(--rule); 
   .stage .view:first-child { display: none; }
   .track-key .mm { margin-left: 0; }
 }
-@media (max-height: 620px) { .scrub, .scrub.explode, .scrub.tour { height: auto; } .pin { position: static; height: auto; } .slider { display: block; } .tour .steps li { display: list-item; margin-left: 1.2em; list-style: decimal; } .tour .dots { display: none; } .tour-box { aspect-ratio: 1432 / 622; max-height: none; } .xlabels { display: none; } }
+@media (max-height: 620px) { .scrub, .scrub.explode, .scrub.tour { height: auto; } .pin { position: static; height: auto; } .slider { display: block; } .tour .steps li { display: list-item; margin-left: 1.2em; list-style: decimal; } .tour .dots { display: none; } .tour-box { aspect-ratio: 1432 / 622; max-height: none; } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .scrub, .scrub.explode, .scrub.tour { height: auto; }

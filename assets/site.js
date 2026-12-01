@@ -6,7 +6,7 @@
   const smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); };
   const pinned = () => !reduced.matches && window.innerHeight > 620;
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const VER = '?v=4';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
+  const VER = '?v=5';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
 
   // ---- every picture of a sequence is loaded once and shared by the parts of the page that show it
   const store = {};
@@ -82,7 +82,7 @@
       svg.append(ln, c, t);
     }
     scrub(ex, 84, [{ prefix: 'assets/explode/f_', ctx: document.getElementById('cv-x').getContext('2d') }], document.getElementById('slider-x'),
-      (k, p) => { svg.style.opacity = pinned() ? String(1 - smooth((p - 0.10) / 0.07)) : (k === 0 ? '1' : '0'); }, 0.17, 0.88);
+      (k, p) => { svg.style.opacity = pinned() ? String(1 - smooth((p - 0.17) / 0.07)) : (k === 0 ? '1' : '0'); }, 0.24, 0.90);
   }
 
   // ---- the pads: the object comes down, the rays run, and the camera image is the recording of that moment
