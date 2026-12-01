@@ -43,13 +43,13 @@ figcaption, .note { margin-top: .6rem; font-size: .88rem; line-height: 1.5; colo
 .spec th { width: 46%; color: var(--ink); }
 
 /* the scroll-driven sequence */
-.explode { height: 340vh; }
+.scrub.explode { height: 400vh; }
 .canvas-box { position: relative; width: min(100%, calc((100vh - 13rem) * 1200 / 840)); margin-inline: auto; }
 .canvas-box canvas { border-radius: 0; }
 .marks { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .marks span { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 1.45rem; height: 1.45rem; border: 1.5px solid var(--ink); border-radius: 50%; background: #fff; color: var(--ink); font-size: .74rem; font-weight: 700; line-height: 1; }
 .parts { margin: .6rem 0 0; text-align: center; font-size: .88rem; color: var(--sub); }
-.scrub { height: 400vh; margin-top: clamp(2.8rem, 6vw, 4.2rem); }
+.scrub { height: 460vh; margin-top: clamp(2.8rem, 6vw, 4.2rem); }
 .pin { position: sticky; top: 2.9rem; height: calc(100vh - 2.9rem); display: flex; align-items: center; }
 .lead { color: var(--text); }
 .stage { display: grid; grid-template-columns: 640fr 480fr; gap: .7rem; margin-top: 1.3rem; }
@@ -74,11 +74,34 @@ figcaption, .note { margin-top: .6rem; font-size: .88rem; line-height: 1.5; colo
 .phases li.on { display: block; }
 .toggle { display: inline-flex; align-items: center; gap: .5rem; margin-top: .9rem; font-size: .88rem; color: var(--ink); cursor: pointer; user-select: none; }
 .toggle input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
-/* the policy figure, one part at a time */
-.flow-pic { position: relative; overflow: hidden; border-radius: 6px; }
-.shade { position: absolute; background: rgba(255, 255, 255, .86); transition: all .55s cubic-bezier(.3, .7, .2, 1); pointer-events: none; }
-.steps { list-style: none; margin: .8rem 0 0; padding: 0; min-height: 3em; }
-.steps li { display: none; font-size: .95rem; color: var(--ink); }
+/* the pads: layers on the left, the light path on the right; the rays move and the camera image is a recording */
+.pads .pad-row { display: grid; grid-template-columns: 600fr 787fr; align-items: center; }
+.pads .pad-row + .pad-row { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--rule); }
+.pads .pad-row img { border-radius: 0; }
+.optics { display: block; width: 100%; height: auto; font: 400 15px/1 var(--sans); fill: var(--sub); }
+.optics .ray > * { fill: none; stroke-width: 2.2; opacity: .38; }
+.optics .flow > * { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 9 15; animation: march 1.1s linear infinite; }
+.optics .flow .r-red { stroke: #d93a2b; } .optics .flow .r-blue { stroke: #3a6fd9; }
+.optics.idle .flow > * { animation-play-state: paused; }
+@keyframes march { to { stroke-dashoffset: -24; } }
+/* labels of the exploded view, on its first picture */
+.xlabels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; font: 500 25px/1 var(--sans); fill: var(--ink); }
+.xlabels line { stroke: var(--ink); stroke-width: 1.6; }
+.xlabels circle { fill: #fff; stroke: var(--accent); stroke-width: 3; }
+/* the policy: a tour through the figure. Layers of one drawing; the view moves to the part that is explained */
+.tour { height: 470vh; }
+.tour-box { position: relative; overflow: hidden; aspect-ratio: 16 / 10; max-height: calc(100vh - 15rem); border-radius: 6px; background: #f6f6f3; box-shadow: inset 0 0 0 1px var(--rule); }
+.tour-cam { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1432 / 622; transform-origin: 0 0; transition: transform .9s cubic-bezier(.3, .7, .2, 1); will-change: transform; }
+.tour-cam .ly { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; transition: opacity .6s ease; }
+.tour-cam canvas.ly { inset: auto; border-radius: 6.5% / 11.5%; background: #111; }
+.tour-cam .ly.dim { opacity: .5; } .tour-cam .ly.off { opacity: .1; }
+.tour-cam .ly[hidden] { display: none; }
+.tour-flow { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tour-flow polyline { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 3 11; opacity: 0; transition: opacity .4s; }
+.tour-flow polyline.on { opacity: .95; animation: march2 .7s linear infinite; }
+@keyframes march2 { to { stroke-dashoffset: -14; } }
+.steps { list-style: none; margin: .9rem 0 0; padding: 0; min-height: 3em; }
+.steps li { display: none; font-size: .98rem; color: var(--ink); }
 .steps li.on { display: block; }
 .dots { display: flex; gap: .45rem; margin-top: .5rem; }
 .dots button { width: 1.5rem; height: 3px; padding: 0; border: 0; border-radius: 2px; background: var(--rule); cursor: pointer; }
@@ -89,15 +112,20 @@ footer { margin-top: clamp(3rem, 7vw, 5rem); border-top: 1px solid var(--rule); 
 
 @media (max-width: 640px) {
   body { font-size: 16px; }
+  .pads .pad-row { grid-template-columns: 1fr; }
+  .pads .pad-row img { width: 76%; }
+  .tour-box { aspect-ratio: 4 / 3; }
   .nav nav a:nth-child(n+4) { display: none; }
   .stage { grid-template-columns: 1fr; }
   .stage .view:first-child { display: none; }
   .track-key .mm { margin-left: 0; }
 }
-@media (max-height: 620px) { .scrub { height: auto; } .pin { position: static; height: auto; } .slider { display: block; } }
+@media (max-height: 620px) { .scrub, .scrub.explode, .scrub.tour { height: auto; } .pin { position: static; height: auto; } .slider { display: block; } .tour .steps li { display: list-item; margin-left: 1.2em; list-style: decimal; } .tour .dots { display: none; } .tour-box { aspect-ratio: 1432 / 622; max-height: none; } .xlabels { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .scrub { height: auto; }
+  .scrub, .scrub.explode, .scrub.tour { height: auto; }
+  .tour .steps li { display: list-item; margin-left: 1.2em; list-style: decimal; } .tour .dots { display: none; } .tour-box { aspect-ratio: 1432 / 622; max-height: none; }
+  .optics .flow > *, .tour-flow polyline.on { animation: none; } .tour-cam { transition: none; }
   .pin { position: static; height: auto; }
   .slider { display: block; }
 }

@@ -4,6 +4,22 @@
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = v => Math.max(0, Math.min(1, v));
   const smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); };
+  const pinned = () => !reduced.matches && window.innerHeight > 620;
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const VER = '?v=4';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
+
+  // ---- every picture of a sequence is loaded once and shared by the parts of the page that show it
+  const store = {};
+  const pic = (prefix, k) => {
+    const key = prefix + k;
+    if (!store[key]) { const im = new Image(); im.decoding = 'async'; im.src = prefix + String(k).padStart(3, '0') + '.jpg' + VER; store[key] = im; }
+    return store[key];
+  };
+  const ok = im => im && im.complete && im.naturalWidth > 0;
+  const onScreen = (el, fn, margin) => {
+    if (!('IntersectionObserver' in window)) { fn(true); return; }
+    new IntersectionObserver(es => fn(es[0].isIntersecting), { rootMargin: margin || '0px' }).observe(el);
+  };
 
   // ---- clips play while they are on screen
   const clips = document.querySelectorAll('.clip video');
@@ -18,76 +34,95 @@
   }
   if (reduced.matches) clips.forEach(v => { v.controls = true; });
 
-  // ---- a section whose pictures follow the scroll position.  sets: [{prefix, canvas}] drawn together; paint(k) for the rest
-  function scrub(section, n, sets, slider, extra) {
-    const imgs = sets.map(() => new Array(n)); let frame = -1, want = 0, ticking = false;
-    const ok = im => im && im.complete && im.naturalWidth;
-    function nearest(arr, k) { for (let d = 0; d < n; d++) { if (ok(arr[k - d])) return arr[k - d]; if (ok(arr[k + d])) return arr[k + d]; } return null; }
+  // ---- a section whose pictures follow the scroll position.  sets: [{prefix, ctx}] drawn together.
+  // The first picture is held until `hold0` of the way and the last one from `hold1` on.
+  function scrub(section, n, sets, slider, extra, hold0, hold1) {
+    hold0 = hold0 == null ? 0.06 : hold0; hold1 = hold1 == null ? 0.86 : hold1;
+    let frame = -1, want = 0, ticking = false, prog = 0;
+    function nearest(prefix, k) { for (let d = 0; d < n; d++) { if (k - d >= 0 && ok(store[prefix + (k - d)])) return store[prefix + (k - d)]; if (k + d < n && ok(store[prefix + (k + d)])) return store[prefix + (k + d)]; } return null; }
     function paint(k) {
-      sets.forEach((s, i) => { const im = nearest(imgs[i], k); if (im) s.ctx.drawImage(im, 0, 0, s.ctx.canvas.width, s.ctx.canvas.height); });
+      sets.forEach(s => { const im = nearest(s.prefix, k); if (im) s.ctx.drawImage(im, 0, 0, s.ctx.canvas.width, s.ctx.canvas.height); });
       if (slider) slider.value = String(k);
-      frame = k; if (extra) extra(k, section);
+      frame = k; if (extra) extra(k, prog);
     }
-    function load(k) {
-      if (imgs[0][k]) return;
-      sets.forEach((s, i) => { const im = new Image(); im.onload = () => { if (Math.abs(k - want) <= 1) paint(want); }; im.src = s.prefix + String(k).padStart(3, '0') + '.jpg'; imgs[i][k] = im; });
-    }
+    function load(k) { sets.forEach(s => { const im = pic(s.prefix, k); if (!ok(im) && !im._w) { im._w = 1; im.addEventListener('load', () => { if (Math.abs(k - want) <= 1) paint(want); }); } }); }
     function onScroll() {
-      if (ticking || reduced.matches) return; ticking = true;
+      if (ticking || !pinned()) return; ticking = true;
       requestAnimationFrame(() => {
         ticking = false;
         const r = section.getBoundingClientRect(), span = r.height - window.innerHeight;
         if (span <= 0) return;
-        want = Math.round(clamp((clamp(-r.top / span) - 0.06) / 0.80) * (n - 1));    // the first and the last picture hold for a moment
-        if (want !== frame) paint(want);
+        prog = clamp(-r.top / span); want = Math.round(clamp((prog - hold0) / (hold1 - hold0)) * (n - 1));
+        if (want !== frame) paint(want); else if (extra) extra(frame, prog);
       });
     }
-    if (slider) slider.addEventListener('input', () => { want = +slider.value; paint(want); });
+    if (slider) slider.addEventListener('input', () => { want = +slider.value; prog = hold0 + (hold1 - hold0) * want / (n - 1); paint(want); });
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', () => paint(Math.max(0, frame)));
     const kick = () => { for (let k = 0; k < n; k += 4) load(k); setTimeout(() => { for (let k = 0; k < n; k++) load(k); }, 300); };
     load(0);
-    if ('IntersectionObserver' in window) { const so = new IntersectionObserver(es => { if (es[0].isIntersecting) { kick(); so.disconnect(); } }, { rootMargin: '150% 0px' }); so.observe(section); } else kick();
+    let kicked = false; onScreen(section, v => { if (v && !kicked) { kicked = true; kick(); } }, '150% 0px');
     paint(0); onScroll();
-    function swap(prefixes) {           // other pictures for the same steps (the attention overlays)
-      sets.forEach((st, i) => { st.prefix = prefixes[i]; imgs[i] = new Array(n); });
-      const at = Math.max(0, frame); load(at); for (let k = 0; k < n; k++) load(k);
-    }
-    return { repaint: () => paint(Math.max(0, frame)), swap };
+    return { repaint: () => paint(Math.max(0, frame)), swap(prefixes) { sets.forEach((s, i) => { s.prefix = prefixes[i]; }); for (let k = 0; k < n; k++) load(k); paint(Math.max(0, frame)); } };
   }
 
-  // ---- exploded view: 60 rendered frames, numbers appear when the finger is fully open
+  // ---- exploded view: 84 rendered frames, from all parts apart (with their names) to the assembled finger
   const ex = document.querySelector('.explode');
   if (ex) {
-    // 72 rendered frames: every part apart at the start, the assembled finger at the end
-    scrub(ex, 72, [{ prefix: 'assets/explode/f_', ctx: document.getElementById('cv-x').getContext('2d') }], document.getElementById('slider-x'));
+    const svg = document.getElementById('xlabels');
+    // name, anchor on the part, where the name stands (picture of 1200 x 840), text anchor
+    const L = [['Side plate', 140, 96, 60, 40, 'start'], ['Tactile pads', 300, 520, 96, 742, 'start'], ['Vision pads', 530, 105, 640, 52, 'start'],
+               ['Motor', 760, 200, 836, 150, 'start'], ['Sprocket', 930, 385, 968, 262, 'start'], ['Bearing', 1084, 470, 1100, 330, 'start'],
+               ['Frame', 790, 600, 800, 772, 'start'], ['In-finger camera', 656, 604, 500, 800, 'end']];
+    for (const [name, ax, ay, tx, ty, anc] of L) {
+      const ln = document.createElementNS(SVGNS, 'line'), c = document.createElementNS(SVGNS, 'circle'), t = document.createElementNS(SVGNS, 'text');
+      const below = ty > ay; ln.setAttribute('x1', ax); ln.setAttribute('y1', ay); ln.setAttribute('x2', tx + (anc === 'end' ? -4 : 4)); ln.setAttribute('y2', below ? ty - 26 : ty + 10);
+      c.setAttribute('cx', ax); c.setAttribute('cy', ay); c.setAttribute('r', 6);
+      t.setAttribute('x', tx); t.setAttribute('y', ty); t.setAttribute('text-anchor', anc); t.textContent = name;
+      svg.append(ln, c, t);
+    }
+    scrub(ex, 84, [{ prefix: 'assets/explode/f_', ctx: document.getElementById('cv-x').getContext('2d') }], document.getElementById('slider-x'),
+      (k, p) => { svg.style.opacity = pinned() ? String(1 - smooth((p - 0.10) / 0.07)) : (k === 0 ? '1' : '0'); }, 0.17, 0.88);
   }
 
-  // ---- the policy figure: the parts are shown one after the other while the figure is on screen
-  const flow = document.getElementById('flow');
-  if (flow) {
-    const steps = [...flow.querySelectorAll('#steps li')], dots = document.getElementById('dots'), sh = {}; let cur = -1, timer = 0, seen = false;
-    flow.querySelectorAll('.shade').forEach(e => { sh[e.dataset.side] = e; });
-    function show(i) {
-      cur = (i + steps.length) % steps.length; const [x0, y0, x1, y1] = steps[cur].dataset.box.split(',').map(Number), pc = v => (v * 100) + '%';
-      Object.assign(sh.top.style, { left: '0', top: '0', width: '100%', height: pc(y0) });
-      Object.assign(sh.bottom.style, { left: '0', top: pc(y1), width: '100%', height: pc(1 - y1) });
-      Object.assign(sh.left.style, { left: '0', top: pc(y0), width: pc(x0), height: pc(y1 - y0) });
-      Object.assign(sh.right.style, { left: pc(x1), top: pc(y0), width: pc(1 - x1), height: pc(y1 - y0) });
-      steps.forEach((li, k) => li.classList.toggle('on', k === cur)); [...dots.children].forEach((b, k) => b.classList.toggle('on', k === cur));
+  // ---- the pads: the object comes down, the rays run, and the camera image is the recording of that moment
+  const pads = document.getElementById('pads');
+  if (pads) {
+    const figs = [...pads.querySelectorAll('.optics')].map(svg => {
+      const tactile = svg.dataset.kind === 'tactile';
+      return { svg, tactile, obj: svg.querySelector('.obj'), film: svg.querySelector('.film'), live: svg.querySelector('.live'), flowv: svg.querySelector('.flow'),
+               f0: tactile ? 34 : 6, f1: tactile ? 62 : 26, oy: tactile ? 58 : 14, last: -1 };
+    });
+    let run = false, raf = 0;
+    function draw(now) {
+      const u = (now / 5200) % 1, go = smooth(u / 0.62), back = smooth((u - 0.90) / 0.10);            // down, hold, back
+      for (const f of figs) {
+        const k = Math.round(f.f0 + (f.f1 - f.f0) * clamp(u / 0.80));
+        if (k !== f.last) { const im = pic('assets/frames/b_', k); if (ok(im)) { f.live.setAttribute('href', im.src); f.last = k; } }
+        if (f.tactile) {
+          const d = go - back, lift = (1 - d) * -26, press = smooth((d - 0.72) / 0.28) * 7, y = f.oy + 118;
+          f.obj.setAttribute('transform', 'translate(0,' + (lift + press).toFixed(2) + ')');
+          f.film.setAttribute('d', 'M188,' + y + ' H238 C246,' + y + ' 246,' + (y + press).toFixed(2) + ' 256,' + (y + press).toFixed(2) + ' H364 C374,' + (y + press).toFixed(2) + ' 374,' + y + ' 382,' + y + ' H432');
+          f.flowv.style.opacity = String(0.25 + 0.75 * smooth((d - 0.6) / 0.3));
+        } else f.obj.setAttribute('transform', 'translate(0,' + ((1 - (go - back)) * -14).toFixed(2) + ')');
+      }
+      if (run) raf = requestAnimationFrame(draw);
     }
-    const play = () => { clearInterval(timer); if (!reduced.matches) timer = setInterval(() => show(cur + 1), 3200); };
-    steps.forEach((li, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Step ' + (k + 1)); b.addEventListener('click', () => { show(k); play(); }); dots.appendChild(b); });
-    show(reduced.matches ? steps.length - 1 : 0);
-    if ('IntersectionObserver' in window) new IntersectionObserver(es => { if (es[0].isIntersecting) { if (!seen) { seen = true; show(0); } play(); } else clearInterval(timer); }, { threshold: 0.35 }).observe(flow);
+    for (let k = 6; k <= 62; k++) pic('assets/frames/b_', k);
+    onScreen(pads, v => {
+      run = v && !reduced.matches; figs.forEach(f => f.svg.classList.toggle('idle', !run));
+      cancelAnimationFrame(raf); if (run) raf = requestAnimationFrame(draw);
+    }, '10% 0px');
+    if (reduced.matches) { const f = figs.find(x => x.tactile); if (f) f.film.setAttribute('d', 'M188,176 H238 C246,176 246,183 256,183 H364 C374,183 374,176 382,176 H432'); }
   }
 
   // ---- from sight to touch: two synchronised cameras and the measured position of the track
   const sw = document.getElementById('switch');
+  let travel = new Array(116).fill(0);
   if (sw) {
-    const N = 81, PITCH_MM = 13, PADS = 18, CLEAR = 9;
+    const N = 116, PITCH_MM = 13, PADS = 18, CLEAR = 9;
     const strip = document.getElementById('strip'), cam = sw.querySelector('.track-cam'), mmLabel = document.getElementById('mm');
-    const phases = [...document.querySelectorAll('#phases li')]; let travel = new Array(N).fill(0), pitch = 0;
+    const phases = [...document.querySelectorAll('#phases li')]; let pitch = 0;
     for (let r = 0; r < 3; r++) for (let i = 0; i < PADS; i++) { const p = document.createElement('i'); p.className = i < CLEAR ? 'c' : 'f'; strip.appendChild(p); }
     function layoutTrack() {
       const w = strip.parentElement.clientWidth, shown = 14, gap = 3, pad = (w - (shown - 1) * gap) / shown;
@@ -102,13 +137,64 @@
       mmLabel.textContent = Math.round(mm) + ' mm';
       let on = 0; phases.forEach((li, i) => { if (k >= +li.dataset.from) on = i; });
       phases.forEach((li, i) => li.classList.toggle('on', i === on));
-    });
-    fetch('assets/frames/meta.json').then(r => r.json()).then(m => { travel = m.mm; s.repaint(); }).catch(() => {});
+    }, 0.05, 0.90);
+    fetch('assets/frames/meta.json' + VER).then(r => r.json()).then(m => { travel = m.mm; s.repaint(); }).catch(() => {});
     const attn = document.getElementById('attn'), caps = sw.querySelectorAll('.view figcaption');
     if (attn) attn.addEventListener('change', () => {
       s.swap(attn.checked ? ['assets/frames/c_', 'assets/frames/d_'] : ['assets/frames/a_', 'assets/frames/b_']);
       caps[0].textContent = attn.checked ? 'External camera, attention of its head' : 'External camera';
-      caps[1].textContent = attn.checked ? 'In-finger camera, attention of the head of the current mode' : 'In-finger camera';
+      caps[1].textContent = attn.checked ? 'In-finger camera, attention of the current head' : 'In-finger camera';
     });
+  }
+
+  // ---- the policy: the view moves through the figure, part by part; the image tiles show the recording, the arrows of the part run
+  const tour = document.getElementById('policy'), box = document.getElementById('tour');
+  if (tour && box) {
+    const W = 1432, H = 622, camEl = document.getElementById('tour-cam'), steps = [...tour.querySelectorAll('#steps li')], dots = document.getElementById('dots');
+    const layers = [...camEl.querySelectorAll('.ly')], arrows = [...camEl.querySelectorAll('.tour-flow polyline')];
+    const order = ['s1', 's2', 's3', 's4', 's5', 's6', 's7'], bS = document.getElementById('badge-s'), bG = document.getElementById('badge-g');
+    let cur = -1;
+    function show(i) {
+      if (i === cur) return; cur = i;
+      const li = steps[i], st = li.dataset.s, all = st === 'all' || !pinned(), at = order.indexOf(st);
+      let [x, y, w, h] = li.dataset.box.split(',').map(Number);
+      if (!pinned()) { x = 0; y = 0; w = W; h = H; }
+      const bw = box.clientWidth, u = bw / W, Wu = W, Hu = box.clientHeight / u;                     // the box in units of the figure
+      const s = Math.min(Wu / w, Hu / h, 2.6), fit = (size, view, c) => size * s <= view ? (view - size * s) / 2 : Math.min(0, Math.max(view - size * s, view / 2 - c * s));
+      camEl.style.transform = 'translate(' + (fit(W, Wu, x + w / 2) * u).toFixed(2) + 'px,' + (fit(H, Hu, y + h / 2) * u).toFixed(2) + 'px) scale(' + s.toFixed(4) + ')';
+      layers.forEach(l => { const k = order.indexOf(l.dataset.s); l.classList.toggle('dim', !all && k >= 0 && k < at); l.classList.toggle('off', !all && k > at); });
+      arrows.forEach(a => a.classList.toggle('on', !all && a.dataset.s === st && !reduced.matches));
+      steps.forEach((e, k) => e.classList.toggle('on', k === i)); [...dots.children].forEach((b, k) => b.classList.toggle('on', k === i));
+    }
+    function place() {
+      if (!pinned()) { show(steps.length - 1); return; }
+      const r = tour.getBoundingClientRect(), span = r.height - window.innerHeight; if (span <= 0) return;
+      show(Math.min(steps.length - 1, Math.floor(clamp((-r.top / span - 0.03) / 0.94) * steps.length)));
+    }
+    steps.forEach((li, k) => {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Step ' + (k + 1));
+      b.addEventListener('click', () => { const r = tour.getBoundingClientRect(), span = r.height - window.innerHeight; window.scrollTo({ top: window.scrollY + r.top + span * (0.03 + 0.94 * (k + 0.5) / steps.length), behavior: reduced.matches ? 'auto' : 'smooth' }); });
+      dots.appendChild(b);
+    });
+    let ticking = false;
+    window.addEventListener('scroll', () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { ticking = false; place(); }); }, { passive: true });
+    window.addEventListener('resize', () => { cur = -1; place(); });
+    place();
+    // live tiles: the recording runs at 10 pictures a second; each tile shows the part of it that is its kind of image
+    const tiles = {}; camEl.querySelectorAll('canvas.live').forEach(c => { tiles[c.dataset.tile] = c.getContext('2d'); });
+    const cover = (ctx, im) => { const cw = ctx.canvas.width, ch = ctx.canvas.height, s = Math.max(cw / im.naturalWidth, ch / im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s; ctx.drawImage(im, (cw - w) / 2, (ch - h) / 2, w, h); };
+    const tri = (t, a, b) => { const n = b - a, m = t % (2 * n); return a + (m < n ? m : 2 * n - m); };     // back and forth between a and b
+    let live = false, timer = 0, t = 0;
+    function tick() {
+      const k = t % 116, put = (name, prefix, i) => { const im = pic(prefix, i); if (ok(im) && tiles[name]) cover(tiles[name], im); };
+      put('top_ext', 'assets/frames/a_', k); put('pol_ext', 'assets/frames/a_', k); put('pol_fin', 'assets/frames/b_', k);
+      put('top_see', 'assets/frames/b_', tri(t, 6, 26)); put('top_touch', 'assets/frames/b_', tri(t, 40, 92));
+      const touch = (travel[k] || 0) > 46; if (bS && bG) { bS.hidden = touch; bG.hidden = !touch; }
+      t++;
+    }
+    onScreen(tour, v => {
+      live = v && !reduced.matches; clearInterval(timer);
+      if (live) { for (let k = 0; k < 116; k++) { pic('assets/frames/a_', k); pic('assets/frames/b_', k); } timer = setInterval(tick, 100); }
+    }, '20% 0px');
   }
 })();
