@@ -6,7 +6,7 @@
   const smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); };
   const pinned = () => !reduced.matches && window.innerHeight > 620;
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const VER = '?v=6';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
+  const VER = '?v=7';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
 
   // ---- every picture of a sequence is loaded once and shared by the parts of the page that show it
   const store = {};
