@@ -6,7 +6,7 @@
   const smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); };
   const pinned = () => !reduced.matches && window.innerHeight > 620;
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const VER = '?v=7';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
+  const VER = '?v=8';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
 
   // ---- every picture of a sequence is loaded once and shared by the parts of the page that show it
   const store = {};
@@ -71,8 +71,8 @@
   if (ex) {
     const svg = document.getElementById('xlabels');
     // name, anchor on the part, where the name stands (picture of 1200 x 840), text anchor
-    const L = [['Side plate', 140, 96, 60, 40, 'start'], ['Tactile pads', 300, 520, 96, 742, 'start'], ['Vision pads', 530, 105, 640, 52, 'start'],
-               ['Motor', 760, 200, 836, 150, 'start'], ['Sprocket', 930, 385, 968, 262, 'start'], ['Bearing', 1084, 470, 1100, 330, 'start'],
+    const L = [['Side plate', 190, 138, 60, 62, 'start'], ['Tactile pads', 300, 520, 96, 742, 'start'], ['Vision pads', 530, 105, 640, 52, 'start'],
+               ['Motor', 760, 200, 836, 150, 'start'], ['Sprocket', 930, 385, 968, 262, 'start'], ['Bearing', 1133, 490, 1100, 330, 'start'],
                ['Frame', 790, 600, 800, 772, 'start'], ['In-finger camera', 656, 604, 500, 800, 'end']];
     for (const [name, ax, ay, tx, ty, anc] of L) {
       const ln = document.createElementNS(SVGNS, 'line'), c = document.createElementNS(SVGNS, 'circle'), t = document.createElementNS(SVGNS, 'text');
