@@ -83,6 +83,8 @@ figcaption, .note { margin-top: .6rem; font-size: .88rem; line-height: 1.5; colo
 .optics .flow > * { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 9 15; animation: march 1.1s linear infinite; }
 .optics .flow .r-red { stroke: #d93a2b; } .optics .flow .r-blue { stroke: #3a6fd9; }
 .optics.idle .flow > * { animation-play-state: paused; }
+.optics-box { position: relative; min-width: 0; }
+.optics-box canvas { position: absolute; border-radius: 6.5% / 8.6%; transition: opacity .3s; }
 @keyframes march { to { stroke-dashoffset: -24; } }
 /* labels of the exploded view, on its first picture */
 .xlabels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; font: 500 25px/1 var(--sans); fill: var(--ink); }

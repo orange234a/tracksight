@@ -6,7 +6,7 @@
   const smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); };
   const pinned = () => !reduced.matches && window.innerHeight > 620;
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const VER = '?v=5';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
+  const VER = '?v=6';                                    // new pictures under old names: keeps browsers from mixing them with cached ones
 
   // ---- every picture of a sequence is loaded once and shared by the parts of the page that show it
   const store = {};
@@ -90,15 +90,23 @@
   if (pads) {
     const figs = [...pads.querySelectorAll('.optics')].map(svg => {
       const tactile = svg.dataset.kind === 'tactile';
-      return { svg, tactile, obj: svg.querySelector('.obj'), film: svg.querySelector('.film'), live: svg.querySelector('.live'), flowv: svg.querySelector('.flow'),
+      // the camera image is painted on a canvas that lies over the drawing: two neighbouring pictures of the recording are blended, so it neither jumps nor flashes
+      const img = svg.querySelector('.live'), vb = svg.viewBox.baseVal, box = document.createElement('div'), cv = document.createElement('canvas');
+      box.className = 'optics-box'; svg.parentNode.insertBefore(box, svg); box.appendChild(svg); box.appendChild(cv);
+      const g = n => parseFloat(img.getAttribute(n)); cv.width = 372; cv.height = 279; cv.style.opacity = '0';
+      cv.style.left = (100 * g('x') / vb.width) + '%'; cv.style.top = (100 * g('y') / vb.height) + '%'; cv.style.width = (100 * g('width') / vb.width) + '%'; cv.style.height = (100 * g('height') / vb.height) + '%';
+      return { svg, tactile, obj: svg.querySelector('.obj'), film: svg.querySelector('.film'), cv, ctx: cv.getContext('2d'), flowv: svg.querySelector('.flow'),
                f0: tactile ? 34 : 6, f1: tactile ? 62 : 26, oy: tactile ? 58 : 14, last: -1 };
     });
     let run = false, raf = 0;
     function draw(now) {
-      const u = (now / 5200) % 1, go = smooth(u / 0.62), back = smooth((u - 0.90) / 0.10);            // down, hold, back
+      const u = (now / 6000) % 1, go = smooth(u / 0.56), back = smooth((u - 0.76) / 0.24);            // down, hold, back the same way
       for (const f of figs) {
-        const k = Math.round(f.f0 + (f.f1 - f.f0) * clamp(u / 0.80));
-        if (k !== f.last) { const im = pic('assets/frames/b_', k); if (ok(im)) { f.live.setAttribute('href', im.src); f.last = k; } }
+        const x = f.f0 + (f.f1 - f.f0) * clamp(go - back), k = Math.min(f.f1 - 1, Math.floor(x)), a = x - k, q = Math.round(x * 12);
+        if (q !== f.last) {
+          const i0 = pic('assets/frames/b_', k), i1 = pic('assets/frames/b_', k + 1);
+          if (ok(i0) && ok(i1)) { f.ctx.globalAlpha = 1; f.ctx.drawImage(i0, 0, 0, 372, 279); f.ctx.globalAlpha = a; f.ctx.drawImage(i1, 0, 0, 372, 279); f.cv.style.opacity = '1'; f.last = q; }
+        }
         if (f.tactile) {
           const d = go - back, lift = (1 - d) * -26, press = smooth((d - 0.72) / 0.28) * 7, y = f.oy + 118;
           f.obj.setAttribute('transform', 'translate(0,' + (lift + press).toFixed(2) + ')');
