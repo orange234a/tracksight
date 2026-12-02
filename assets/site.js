@@ -36,14 +36,22 @@
 
   // ---- a section whose pictures follow the scroll position.  sets: [{prefix, ctx}] drawn together.
   // The first picture is held until `hold0` of the way and the last one from `hold1` on.
-  function scrub(section, n, sets, slider, extra, hold0, hold1) {
+  // With `glide` the pictures between the one shown and the one wanted are played, one per display frame, instead of jumping.
+  function scrub(section, n, sets, slider, extra, hold0, hold1, glide) {
     hold0 = hold0 == null ? 0.06 : hold0; hold1 = hold1 == null ? 0.86 : hold1;
-    let frame = -1, want = 0, ticking = false, prog = 0;
+    let frame = -1, want = 0, ticking = false, prog = 0, gliding = false;
     function nearest(prefix, k) { for (let d = 0; d < n; d++) { if (k - d >= 0 && ok(store[prefix + (k - d)])) return store[prefix + (k - d)]; if (k + d < n && ok(store[prefix + (k + d)])) return store[prefix + (k + d)]; } return null; }
     function paint(k) {
       sets.forEach(s => { const im = nearest(s.prefix, k); if (im) s.ctx.drawImage(im, 0, 0, s.ctx.canvas.width, s.ctx.canvas.height); });
       if (slider) slider.value = String(k);
       frame = k; if (extra) extra(k, prog);
+    }
+    const ready = k => { sets.forEach(s => { const im = store[s.prefix + k]; if (ok(im) && im.decode && !im._d) { im._d = 1; im.decode().catch(() => {}); } }); };   // decoded ahead of its turn, off the drawing path
+    function glideStep() {
+      if (frame === want || !pinned()) { gliding = false; if (frame !== want) paint(want); return; }
+      const d = want - frame, s = Math.sign(d) * Math.max(1, Math.ceil(Math.abs(d) / 5));
+      paint(frame + s); for (let a = 1; a <= 3; a++) { const k = frame + a * Math.sign(d); if (k >= 0 && k < n) ready(k); }
+      requestAnimationFrame(glideStep);
     }
     function load(k) { sets.forEach(s => { const im = pic(s.prefix, k); if (!ok(im) && !im._w) { im._w = 1; im.addEventListener('load', () => { if (Math.abs(k - want) <= 1) paint(want); }); } }); }
     function onScroll() {
@@ -53,7 +61,8 @@
         const r = section.getBoundingClientRect(), span = r.height - window.innerHeight;
         if (span <= 0) return;
         prog = clamp(-r.top / span); want = Math.round(clamp((prog - hold0) / (hold1 - hold0)) * (n - 1));
-        if (want !== frame) paint(want); else if (extra) extra(frame, prog);
+        if (want === frame || (glide && frame >= 0)) { if (extra) extra(frame, prog); if (want !== frame && !gliding) { gliding = true; requestAnimationFrame(glideStep); } }
+        else paint(want);
       });
     }
     if (slider) slider.addEventListener('input', () => { want = +slider.value; prog = hold0 + (hold1 - hold0) * want / (n - 1); paint(want); });
@@ -82,7 +91,7 @@
       svg.append(ln, c, t);
     }
     scrub(ex, 84, [{ prefix: 'assets/explode/f_', ctx: document.getElementById('cv-x').getContext('2d') }], document.getElementById('slider-x'),
-      (k, p) => { svg.style.opacity = pinned() ? String(1 - smooth((p - 0.17) / 0.07)) : (k === 0 ? '1' : '0'); }, 0.24, 0.90);
+      (k, p) => { svg.style.opacity = pinned() ? String(1 - smooth((p - 0.17) / 0.07)) : (k === 0 ? '1' : '0'); }, 0.24, 0.90, true);
   }
 
   // ---- the pads: the object comes down, the rays run, and the camera image is the recording of that moment
